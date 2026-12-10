@@ -37,20 +37,6 @@ hand-written source one data-structure cluster at a time while the game keeps
 running; so far the startup thread entry and the girls' per-frame joint bend
 and morph blend have been rewritten.
 
-## Screenshots
-
-<p align="center">
-  <img src="https://github.com/NoRain211/ShizzoX/releases/download/readme-media/doaxbv-match.jpg" alt="Beach volleyball match at dusk" width="100%">
-</p>
-<table>
-  <tr>
-    <td width="50%"><img src="https://github.com/NoRain211/ShizzoX/releases/download/readme-media/doaxbv-pool.jpg" alt="Hopping Game at the pool"></td>
-    <td width="50%"><img src="https://github.com/NoRain211/ShizzoX/releases/download/readme-media/doaxbv-beach.jpg" alt="Kasumi on the beach at dusk"></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Captured from the native port at 2560x1440.</sub></p>
-
 ## Status
 
 > [!NOTE]
