@@ -20,6 +20,12 @@ def listing(entries, count=1):
 
 
 class ExtractionTests(unittest.TestCase):
+    def setUp(self):
+        # The launcher's Vulkan choice exports RECOMP_RENDERER=vulkan; a shell
+        # that inherited it must not change which runner build_inputs() picks.
+        self.enterContext(patch.dict(os.environ))
+        os.environ.pop("RECOMP_RENDERER", None)
+
     def test_live_log_and_failed_command(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -45,6 +51,33 @@ class ExtractionTests(unittest.TestCase):
             self.assertTrue(gate.exists(), "Output must reach the console before the child exits")
             self.assertIn("compiler error", console.getvalue())
             self.assertIn(b"compiler error", log.read_bytes())
+
+    def test_relative_receipt_survives_moving_the_game_folder(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = Path(folder).resolve() / "first"
+            work = first / "private/setup-synthetic"
+            disc = work / "disc"
+            disc.mkdir(parents=True)
+            (disc / "synthetic.xbe").write_bytes(b"synthetic game input")
+            (work / "runner").write_bytes(b"synthetic runner")
+            (work / "build-receipt.json").write_text(json.dumps({
+                "status": "built-unverified", "disc": "private/setup-synthetic/disc",
+                "runner": "private/setup-synthetic/runner", "runner_sha256": sha256(work / "runner"),
+                "xbe_sha256": sha256(disc / "synthetic.xbe")}))
+            (first / "private/active-build.json").write_text(
+                json.dumps({"receipt": "private/setup-synthetic/build-receipt.json"}))
+            moved = first.rename(Path(folder).resolve() / "moved")
+            work = moved / "private/setup-synthetic"
+            self.assertEqual(build_inputs(moved),
+                             (work / "runner", work / "disc/synthetic.xbe", work / "build-receipt.json"))
+
+    def test_fog_setting_defaults_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "private").mkdir()
+            for saved, expected in (({}, "1"), ({"fog": True}, "1"), ({"fog": False}, "0")):
+                (root / "private/launcher.json").write_text(json.dumps(saved))
+                self.assertEqual(saved_launcher_settings(root)["RECOMP_D3D_FOG"], expected)
 
     def test_built_runner_receipt_selection_and_identity(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -83,6 +116,20 @@ class ExtractionTests(unittest.TestCase):
             selected.write_text(json.dumps({"receipt": str(receipt.relative_to(root))}))
             self.assertEqual(build_inputs(root), (runner, image, receipt))
             self.assertEqual(build_inputs(root, receipt), (runner, image, receipt))
+            with patch.dict(os.environ, RECOMP_RENDERER="vulkan"), patch("run_game.sys.platform", "win32"):
+                with self.assertRaisesRegex(ValueError, "no Vulkan renderer"):
+                    build_inputs(root, receipt)
+                vulkan = work / "runner_vulkan.exe"
+                vulkan.write_bytes(b"synthetic Vulkan runner")
+                receipt.write_text(json.dumps(dict(data, vulkan_runner=str(vulkan),
+                                                   vulkan_runner_sha256=sha256(vulkan))))
+                self.assertEqual(build_inputs(root, receipt), (vulkan, image, receipt))
+                vulkan.write_bytes(b"changed Vulkan runner")
+                with self.assertRaisesRegex(ValueError, "differs from the build receipt"):
+                    build_inputs(root, receipt)
+            with patch.dict(os.environ, RECOMP_RENDERER="vulkan"), patch("run_game.sys.platform", "linux"):
+                self.assertEqual(build_inputs(root, receipt), (runner, image, receipt))
+            receipt.write_text(json.dumps(data))
             runner.write_bytes(b"changed binary")
             with self.assertRaisesRegex(ValueError, "differs from the build receipt"):
                 build_inputs(root, receipt)
@@ -158,6 +205,10 @@ class ExtractionTests(unittest.TestCase):
                                   str(disc / "synthetic.xbe"), "--vsync"])
                 self.assertEqual(run.call_args.kwargs["env"]["RECOMP_AUDIO_GAIN"], "0.5")
                 self.assertEqual(run.call_args.kwargs["cwd"], disc)
+            # Without a build receipt there is no Vulkan runner to start.
+            with patch.dict(os.environ, RECOMP_RENDERER="vulkan"), patch("run_game.sys.platform", "win32"):
+                with self.assertRaisesRegex(ValueError, "Vulkan renderer needs a build"):
+                    launch(root)
 
     def test_paths_and_complete_listing(self):
         self.assertEqual(listing_files(listing("/sub/ (0 bytes)\n/sub/a.txt (3 bytes)")),

@@ -13,6 +13,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#else
+#include <signal.h>
+#include <unistd.h>
 #endif
 
 #include <cstdio>
@@ -72,6 +75,37 @@ struct VideoSound {
         std::string out = "'";
         for (char c : text) out += c == '\'' ? std::string("'\\''") : std::string(1, c);
         return out + "'";
+#endif
+    }
+
+    static bool exists(const std::string &path)
+    {
+#ifdef _WIN32
+        return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+#else
+        return access(path.c_str(), F_OK) == 0;
+#endif
+    }
+
+    // Starts the encoder `command` (its words quoted) with a pipe to write frames to.
+    static FILE *openPipe(const std::string &command)
+    {
+#ifdef _WIN32
+        return _popen(("\"" + command + "\"").c_str(), "wb"); // cmd.exe drops the outer quotes
+#else
+        // A write to an ffmpeg that has quit fails with EPIPE instead of ending the game.
+        signal(SIGPIPE, SIG_IGN);
+        return popen(command.c_str(), "w");
+#endif
+    }
+
+    // The encoder's exit status, once it has finished.
+    static int closePipe(FILE *pipe)
+    {
+#ifdef _WIN32
+        return _pclose(pipe);
+#else
+        return pclose(pipe);
 #endif
     }
 

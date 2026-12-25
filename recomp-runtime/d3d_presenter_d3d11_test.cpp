@@ -3056,6 +3056,32 @@ static bool testHeldFrameTargets()
     return passed;
 }
 
+// The device is made on an adapter it is handed, as for the high-performance GPU, and that
+// choice never hands over a software adapter.
+static bool testAdapterChoice()
+{
+    bool passed = true;
+    IDXGIAdapter1 *chosen = highPerformanceAdapter();
+    if (chosen != nullptr) {
+        DXGI_ADAPTER_DESC1 desc{};
+        passed = SUCCEEDED(chosen->GetDesc1(&desc)) && (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) == 0u;
+        releaseCom(chosen);
+    }
+    IDXGIFactory4 *factory = nullptr;
+    IDXGIAdapter *warp = nullptr;
+    RecompD3dPresenter presenter{};
+    presenter.config = {320u, 240u, RECOMP_D3D_PRESENTER_COLOR_FORMAT_BGRA8_UNORM,
+        RECOMP_D3D_PRESENTER_DEPTH_FORMAT_D24S8};
+    passed = passed && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
+        SUCCEEDED(factory->EnumWarpAdapter(IID_PPV_ARGS(&warp))) && createWindow(&presenter) &&
+        SUCCEEDED(createDeviceWithDriver(&presenter, D3D_DRIVER_TYPE_HARDWARE, warp)) &&
+        presenter.swap_chain != nullptr;
+    releasePresenter(&presenter);
+    releaseCom(warp);
+    releaseCom(factory);
+    return passed;
+}
+
 static bool testPacingPolicies()
 {
     const UINT rates[][2] = {{60,1}, {119,1}, {120,2}, {121,2}, {144,1},
@@ -3116,7 +3142,7 @@ static bool testPacingPolicies()
         UINT latency = 0u;
         DXGI_SWAP_CHAIN_DESC desc{};
         passed = createWindow(&presenter) &&
-            SUCCEEDED(createDeviceWithDriver(&presenter, D3D_DRIVER_TYPE_WARP)) &&
+            SUCCEEDED(createDeviceWithDriver(&presenter, D3D_DRIVER_TYPE_WARP, nullptr)) &&
             SUCCEEDED(presenter.swap_chain->GetDesc(&desc)) &&
             desc.BufferCount == (immediate ? 1u : split_presentation ? 3u : 2u) &&
             desc.SwapEffect == (immediate ? DXGI_SWAP_EFFECT_DISCARD : DXGI_SWAP_EFFECT_FLIP_DISCARD) &&
@@ -4169,6 +4195,27 @@ int main()
             }
         }
     }
+    // Object motion edits every fixed-function variant after the others; each must still compile.
+    object_motion_shaders = true;
+    for (const bool coverage : {false, true}) for (const bool pixel : {false, true})
+    for (const bool sun : {false, true}) for (const uint32_t fvf : kBootDrawFvfs) {
+        RecompD3dVertexLayout layout;
+        std::string source;
+        bool compiled = drawShaderSource(fvf, DrawPipeline{}, layout, source, coverage, sun, pixel);
+        compiled = compiled && source.find("SV_Target1") != std::string::npos;
+        for (const bool vertex : {true, false}) {
+            ID3DBlob *blob = nullptr;
+            compiled = compiled && compileDrawShader(source.c_str(), vertex ? "vs_main" : "ps_main",
+                vertex ? "vs_4_0" : coverage ? "ps_4_1" : "ps_4_0", &blob);
+            releaseCom(blob);
+        }
+        if (!compiled) {
+            std::fprintf(stderr, "FAIL object motion shader fvf=0x%x coverage=%d sun=%d pixel=%d\n",
+                fvf, coverage, sun, pixel);
+            return 1;
+        }
+    }
+    object_motion_shaders = false;
 #ifdef _MSC_VER
     _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     for (int report : {_CRT_ERROR, _CRT_ASSERT}) {
@@ -4183,6 +4230,10 @@ int main()
     if (!testReplacementFormats()) return 1;
     if (!testTextureAntialiasing()) return 82;
     if (!testHeldFrameTargets()) return 1;
+    if (!testAdapterChoice()) {
+        std::fprintf(stderr, "FAIL device on a handed adapter, or a software adapter chosen as the fast GPU\n");
+        return 1;
+    }
     if (!testPacingPolicies()) {
         std::fprintf(stderr, "FAIL refresh intervals, statistics epochs, timer handles or frame latency\n");
         return 1;

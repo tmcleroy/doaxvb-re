@@ -6,8 +6,7 @@
    glare, studio backdrops, transparent screenshots, motion blur and video
    recording. With the free camera on, the draw shaders also write a second
    target, as the SDL GPU presenter's do: view depth, 1 where a character
-   draws, and the draw's alpha (cameraDepthShaderSource). Big screenshots are
-   not drawn here: this presenter's targets are sized once. Included by
+   draws, and the draw's alpha (cameraDepthShaderSource). Included by
    d3d_presenter_d3d11.cpp only; everything fails soft, leaving the frame as
    the game drew it.
 
@@ -32,8 +31,8 @@
 #include <string>
 
 /* The draw shaders write the camera's view-depth target: set once, before
-   any draw shader is built, when the free camera is on and the g-buffer
-   (which takes the same second target) is not. */
+   any draw shader is built, when the free camera is on and the G-buffer and
+   motion vectors (which take the same second target) are not. */
 inline bool g_d3d11_camera_depth = false;
 
 /* Adds the second target to a draw shader: the view depth (clip w, from the
@@ -64,6 +63,30 @@ inline bool cameraDepthShaderSource(std::string &source)
     return true;
 }
 
+/* Whether the free camera wants the view depth. The G-buffer and motion
+   vectors (DLSS) take the same second target; with either on, the effects
+   that need depth stay off. */
+inline bool cameraDepthRequested()
+{
+    const char *free_camera = std::getenv("RECOMP_FREE_CAMERA");
+    return free_camera != nullptr && free_camera[0] != '\0' && std::strcmp(free_camera, "0") != 0;
+}
+
+/* The view-depth target's blend: written where the draw writes depth
+   (`write`); a draw blended by its alpha blends them by it. */
+inline D3D11_RENDER_TARGET_BLEND_DESC cameraDepthBlend(const RecompD3dBlendState &blend, bool write)
+{
+    D3D11_RENDER_TARGET_BLEND_DESC camera{};
+    const bool over = blend.blend_enable && blend.src_factor == RECOMP_D3D_BLEND_SRC_ALPHA &&
+        blend.dst_factor == RECOMP_D3D_BLEND_INV_SRC_ALPHA && blend.op == RECOMP_D3D_BLEND_OP_ADD;
+    camera.BlendEnable = over ? TRUE : FALSE;
+    camera.SrcBlend = camera.SrcBlendAlpha = D3D11_BLEND_SRC_ALPHA;
+    camera.DestBlend = camera.DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    camera.BlendOp = camera.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    camera.RenderTargetWriteMask = write ? (D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN) : 0;
+    return camera;
+}
+
 // A half float's value (the view depth is kept in half floats).
 inline float halfValue(uint16_t h)
 {
@@ -84,6 +107,22 @@ inline float halfValue(uint16_t h)
     std::memcpy(&value, &bits, sizeof value);
     return value;
 }
+
+inline bool textureIs(ID3D11Texture2D *texture, uint32_t width, uint32_t height)
+{
+    D3D11_TEXTURE2D_DESC desc{};
+    texture->GetDesc(&desc);
+    return desc.Width == width && desc.Height == height;
+}
+
+/* A big screenshot (camera_effects.h): the main targets are drawn this many
+   times larger for one frame, saved, not shown, then put back
+   (d3d_presenter_d3d11_big_shot.h). */
+struct D3d11BigShot {
+    bool active = false;
+    float scale = 1.0f;     // the size to go back to
+    uint32_t msaa = 1u;
+};
 
 struct D3d11CameraEffects {
     bool failed = false, ready = false;
@@ -558,6 +597,25 @@ struct D3d11CameraEffects {
         if (!pretransformed) scene_drawn = true;
     }
 
+    /* The fog's colour is mixed in before the shader's own tint, so it takes
+       the tint only on draws the shader leaves alone (or without the shader's). */
+    void fogTint(const RecompD3dPresenterDrawCommand &draw, const float unlit[3], float fog[3]) const
+    {
+        const bool shader = g_d3d11_camera_depth && (unlit[0] != 1.0f || unlit[1] != 1.0f || unlit[2] != 1.0f);
+        if (tint_on && !draw.target.offscreen && !shader) std::memcpy(fog, tint_rgb, sizeof tint_rgb);
+    }
+
+    /* A draw's camera_flags (the character mask, and the tint the shader
+       applies), and the tints its light and fog colours take. */
+    void drawConstants(const RecompD3dPresenterDrawCommand &draw, bool pretransformed, float flags[4],
+        float lit[3], float fog[3])
+    {
+        sceneTint(draw, pretransformed, flags + 1, lit);
+        flags[0] = draw.character && !draw.target.offscreen ? 1.0f : 0.0f;
+        for (unsigned c = 0; c < 3u; ++c) fog[c] = 1.0f;
+        fogTint(draw, flags + 1, fog);
+    }
+
     // Each draw on the main target: the sun, and the subject among the characters.
     void observe(const RecompD3dPresenterDrawCommand &draw)
     {
@@ -654,7 +712,7 @@ struct D3d11CameraEffects {
     void stopVideo()
     {
         if (pipe != nullptr) {
-            const int status = _pclose(pipe);
+            const int status = VideoSound::closePipe(pipe);
             const bool saved = status == 0 && !video_failed;
             const bool with_sound = sound.finish(ffmpeg(), video_path, saved);
             std::fprintf(stderr, saved ? "recomp video: saved %s (%u frames%s)\n"
@@ -681,7 +739,7 @@ struct D3d11CameraEffects {
         if (!recomp_screenshot_path(path, sizeof path)) return false;
         const std::string stem(path, std::strlen(path) - 4u);
         video_path = stem + ".mp4";
-        for (unsigned n = 2u; GetFileAttributesA(video_path.c_str()) != INVALID_FILE_ATTRIBUTES && n < 100u; ++n)
+        for (unsigned n = 2u; VideoSound::exists(video_path) && n < 100u; ++n)
             video_path = stem + "-v" + std::to_string(n) + ".mp4";
         desc.Usage = D3D11_USAGE_STAGING;
         desc.BindFlags = 0u;
@@ -690,11 +748,10 @@ struct D3d11CameraEffects {
         if (FAILED(device->CreateTexture2D(&desc, nullptr, &staging))) return false;
         video_width = desc.Width;
         video_height = desc.Height;
-        // cmd.exe's own quoting: the whole command in quotes, each path in its own.
-        const std::string command = "\"\"" + ffmpeg() + "\" -n -loglevel error -f rawvideo -pix_fmt bgra -s " +
+        const std::string command = VideoSound::quoted(ffmpeg()) + " -n -loglevel error -f rawvideo -pix_fmt bgra -s " +
             std::to_string(video_width) + "x" + std::to_string(video_height) +
-            " -r 60 -i - -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p \"" + video_path + "\"\"";
-        pipe = _popen(command.c_str(), "wb");
+            " -r 60 -i - -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p " + VideoSound::quoted(video_path);
+        pipe = VideoSound::openPipe(command);
         if (pipe == nullptr) {
             drop(staging);
             return false;

@@ -173,6 +173,8 @@ void free(void *data)
 #define std test_std
 #include "audio_output_xaudio2.cpp"
 #undef std
+// The video capture is not part of this test.
+void recomp_audio_capture_attach(IXAudio2MasteringVoice *) {}
 #undef CoUninitialize
 #undef CoInitializeEx
 #undef XAudio2Create

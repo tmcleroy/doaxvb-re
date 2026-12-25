@@ -21,6 +21,8 @@
     "RunGame.cmd",
     "Launcher.cmd",
     "build_game.sh",
+    "build_steamdeck.sh",
+    "install_deps.sh",
     "run_game.sh",
     "launcher.sh",
     "public-export.json",
@@ -28,13 +30,19 @@
     "docs/agents/issue-tracker.md",
     "docs/agents/triage-labels.md",
     "docs/building.md",
+    "docs/display-modes.md",
+    "docs/dlss.md",
+    "docs/motion-vectors.md",
     "docs/texture-replacement.md",
     "docs/fog.md",
+    "docs/frame-rate.md",
     "docs/lighting-and-lines.md",
     "docs/sun-shadow.md",
     "docs/gbuffer.md",
     "docs/title-idle.md",
     "docs/free-camera.md",
+    "docs/stage-lights.md",
+    "docs/time-of-day.md",
     "docs/model-viewer.md",
     "docs/swimsuit-unlock.md",
     "docs/body-joints.md",
@@ -46,6 +54,7 @@
     "docs/public-status.md",
     "docs/recomp-controls.md",
     "docs/recomp-save-contract.md",
+    "docs/rollback-netcode.md",
     "docs/wayfinder/research/audio-movie-replacements.md",
     "docs/wayfinder/research/game-ui-construction.md",
     "docs/wayfinder/research/sofdec-player-api.md",
@@ -94,19 +103,29 @@
     "tools/test_launcher.ps1",
     "tools/launcher_art.py",
     "tools/test_launcher_art.py",
-    "tools/launcher_macos.swift",
     "tools/launcher_sdl.cpp",
+    "tools/launcher/CMakeLists.txt",
+    "tools/build_launcher.py",
+    "tools/test_build_launcher.py",
+    "tools/build_linux_launcher.sh",
+    "tools/test_launcher_sh.py",
+    "tools/test_build_game_sh.py",
+    "tools/setup_env.sh",
     "tools/test_extract_iso.py",
     "tools/xboxrecomp",
     "tools/xboxrecomp-patches/**",
     "xbe/**",
     "docs/research/rollback-engine-audit.md",
     "tools/check-rollback-seal-span.c",
+    "tools/matchmaker.py",
+    "tools/matchmaker.service",
+    "tools/test_matchmaker.py",
     "tools/recomp-net-patches/README.md",
     "tools/recomp-net-patches/rollback-seals.patch",
     "third_party/rbengine",
     "third_party/recomp-net",
     "third_party/smaa",
+    "third_party/fsr1/**",
     ".gitattributes",
     "BuildGame.cmd",
     "tools/build_game.py",
@@ -141,7 +160,7 @@
     {
       "path": "tools/xboxrecomp",
       "url": "https://github.com/NoRain211/xboxrecomp.git",
-      "commit": "7adaf210a89814c5ca4444e4876fccb51b938878"
+      "commit": "4500b88f25275cfcbc6c413842d9f84e102333e4"
     },
     {
       "path": "third_party/rbengine",
@@ -182,6 +201,14 @@
     ".jsonl"
   ],
   "byte_literal_exceptions": [
+    {
+      "sha256": "3086fb925984a8bd85580aa2c202143d61020e6d7a5367a231bbabb5bd98195a",
+      "reason": "AMD FSR 1.0.2 ffx_a.h half-float conversion shift table in third_party/fsr1 (MIT), unmodified from GPUOpen-Effects/FidelityFX-FSR commit a21ffb8."
+    },
+    {
+      "sha256": "b30d5ff14aea53697b9d1eaafe49302cb4c22601bed7d26e8a6ef16a9f7f4f7b",
+      "reason": "Hand-written: the default netplay matchmaker's host:port, XORed with 0x5a, in netplay_menu.cpp (from doa2u-re). Not game data."
+    },
     {
       "sha256": "4765463d844a412639298ff7ed691726722db592ea5bee51f7586bc575fa5ed0",
       "reason": "Synthetic DXT3 fixture: 0/85/170/255 alpha ramp per row, RGB565 endpoints and zero selectors for the alpha-to-coverage test in d3d_presenter_d3d11_test.cpp."

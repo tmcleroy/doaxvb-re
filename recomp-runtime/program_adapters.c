@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <string.h>
 
 uint32_t g_recomp_178bb0_origin;
 uint32_t g_recomp_186fb5_origin;
@@ -255,7 +256,9 @@ RecompFunction recomp_program_lookup(uint32_t guest_address)
     /* Every indirect call resolves here, and the manual chain is long. Manual
        and generated results are fixed once their environment reads are done.
        Kernel thunks stay uncached: one is time-dependent and the kernel
-       lookup records each call. */
+       lookup records each call. Nothing clears the cache, because a session
+       starts a new runner (recomp_runner_relaunch); an in-process reboot must
+       clear it, or hooks chosen from the first boot's settings would stay. */
     static _Thread_local struct {
         uint32_t address;
         RecompFunction function;
@@ -550,4 +553,27 @@ void doaxbv_raw_advance_get_pointer_wait(
     (void)put;
     (void)target_delta;
     recomp_program_missing(0x001ea050u);
+}
+/* Rollback snapshots: both allocator cursors and the thread counters. */
+typedef struct HeapState {
+    uint32_t heap_cursor;
+    uint32_t contiguous_cursor;
+    uint32_t next_thread_handle;
+    uint32_t current_thread_id;
+} HeapState;
+
+size_t xbox_HeapStateSize(void) { return sizeof(HeapState); }
+
+void xbox_HeapStateSave(void *state)
+{
+    *(HeapState *)state = (HeapState){heap_cursor, contiguous_cursor, next_thread_handle, current_thread_id};
+}
+
+void xbox_HeapStateRestore(const void *state)
+{
+    const HeapState *in = state;
+    heap_cursor = in->heap_cursor;
+    contiguous_cursor = in->contiguous_cursor;
+    next_thread_handle = in->next_thread_handle;
+    current_thread_id = in->current_thread_id;
 }

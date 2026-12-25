@@ -60,6 +60,42 @@ Its packaged setup was checked on Windows and on Linux (WSL Ubuntu 24.04);
 the macOS setup steps ran only in CI. It does not expand the play-test
 coverage below.
 
+0.7.0 Beta (tag `v0.7.0`) has a new generation recipe: the lifter pin moves
+to `4500b88`, which computes x87 transcendentals with musl on every host
+(#186), and a manual call target remembers the Voice and Message language
+(#208). It adds experimental online Exhibition with rollback netcode
+(#187–#191), a Windows Vulkan runner with fog on the SDL GPU renderer (#192),
+ray-traced GI in llvm-mingw builds (#181, #182), crash lines for stack
+overflows and aborts (#209), relative build receipts (#211), and one SDL
+launcher with a Build page on macOS and Linux, prebuilt in the Linux ZIP
+(#213, #215), and Linux setup stops when the SDL3 it builds has no audio
+driver (#212). Its packaged setup was checked on Windows and on Linux (WSL
+Ubuntu 24.04). Online play was tested only by agent runs with two runners on
+one Windows machine. The language fix was checked in an agent run of a local
+build of this recipe; the new SDL launcher has not run on a Mac. It does not
+expand the play-test coverage below.
+
+0.8.0 Beta (tag `v0.8.0`) keeps the 0.7.0 generation recipe and program
+manifest; only the runtime and setup changed. Online rooms speak matchmaker
+protocol version 2 to a server on UDP 47703 (#219, #227), with a direct
+IPv6 path (#222) and room, session and safety fixes (#195–#206, #220,
+#221, #223, #224). The Direct3D 11 renderer picks the high-performance GPU
+(#216, #217) and binds constants from a ring (#193). Linux setup installs
+its build tools and builds in a distrobox on SteamOS (#225), and the
+launchers note a newer release (#226). The new menu and matchmaker paths
+were checked by the lobby tests and a client-to-server harness, not in a
+running game; no session has run between two machines. It does not expand
+the play-test coverage below.
+
+0.8.1 Beta (tag `v0.8.1`) keeps the 0.8.0 generation recipe and program
+manifest; only the runtime and launcher changed. The Direct3D 11 renderer
+gains windowed and borderless display, FSR and anisotropic filtering (#184),
+a frame-rate choice (#229), and TAA jitter, motion vectors and a DLSS bridge
+(#230), with resize and device-loss fixes. The main menu gains QUIT (#231),
+and macOS and Linux play `UserMusic` soundtracks (#228). None of the new
+display options has had a play test. It does not expand the play-test
+coverage below.
+
 The local build published as 0.4 Beta (tag `v0.4`, commit `3848a67`,
 generated-program manifest `9558380…`) is fully playable. Long player
 sessions with that generated program covered every stage, the Casino, Hotel
@@ -89,7 +125,8 @@ The active implementation includes:
 - controller mapping, scripted input handover and file-backed input pulses;
 - transactional saves with interrupted-write recovery;
 - owned native PCM/ADPCM audio output and cooperative movie service;
-- a `UserMusic` MP3/WAV/FLAC catalog and native PCM decoder, with local
+- a `UserMusic` MP3/WAV/FLAC catalog and native PCM decoder (Media Foundation
+  on Windows, miniaudio on macOS and Linux), with local
   codec/packet checks; natural menu selection and audible playback await a
   named-build play test (see [native audio](native-audio.md#custom-soundtracks));
 - D3D8 model/adapter seams, render targets, mutable textures and D3D11 VSync flip presentation;
@@ -141,9 +178,16 @@ full lighting fidelity, camera parity and the remaining offline matrix rows
 remain unproven. See the [preview evidence](https://github.com/NoRain211/doaxbv-re/issues/28#issuecomment-5647654899)
 and [acceptance dashboard](https://github.com/NoRain211/doaxbv-re/issues/16#issuecomment-5647656786).
 
-The pinned rollback dependencies and their seal repair are available as source.
-They are not linked into the game runtime; see the
-[dependency audit](research/rollback-engine-audit.md) for limitations and checks.
+Online Exhibition uses doa2u-re's rollback netcode (`netplay_session.cpp`),
+not the pinned rollback dependencies in the
+[dependency audit](research/rollback-engine-audit.md). Agent-run smoke
+sessions with scripted input, two runners on one Windows machine, reached
+Two Players matches from the menu's rooms and from
+`--netplay-host`/`--netplay-join`, with guest RAM identical at the end
+and on every 30th frame. One 4,000-frame UDP run went through a local relay
+adding 50 ms latency, jitter and packet loss. No full match with real input
+and no session between two machines or between operating systems has been
+tested. See [rollback netcode](rollback-netcode.md).
 
 The 0.3 Alpha source and recipe include subsequent inventory action-text,
 picture-setting, activity-transition and pool-rendering repairs. Daytime water

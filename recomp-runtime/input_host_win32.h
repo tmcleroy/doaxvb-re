@@ -10,6 +10,8 @@ extern "C" {
 #endif
 
 bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad);
+/* A gamepad holds the port, as of the last sample. */
+bool recomp_input_host_pad_connected(uint32_t port);
 
 void recomp_input_host_set_vibration(
     uint32_t port,
@@ -51,6 +53,7 @@ typedef enum RecompInputHostKey {
     RECOMP_INPUT_HOST_KEY_3,
     RECOMP_INPUT_HOST_KEY_4,
     RECOMP_INPUT_HOST_KEY_COMMA,
+    RECOMP_INPUT_HOST_KEY_BACKSPACE,
     RECOMP_INPUT_HOST_KEY_COUNT
 } RecompInputHostKey;
 

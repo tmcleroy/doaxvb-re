@@ -1,21 +1,19 @@
 <div align="center">
 
-<img src="https://github.com/NoRain211/doaxbv-re/releases/download/readme-media/doaxbv-logo.png" alt="Dead or Alive Xtreme Beach Volleyball logo" width="420">
+# ShizzoX
 
-# DOAXVB Native PC Port
+**A native PC port of an Xbox beach volleyball game (Windows, macOS & Linux), built by static recompilation, with the goal of rewriting it into readable source.**
 
-**A native PC port of _Dead or Alive Xtreme Beach Volleyball_ (Windows, macOS & Linux), built by static recompilation, with the goal of rewriting it into readable source.**
-
-[![Latest release](https://img.shields.io/github/v/release/NoRain211/doaxbv-re?label=beta)](https://github.com/NoRain211/doaxbv-re/releases/latest)
-[![CI](https://github.com/NoRain211/doaxbv-re/actions/workflows/public-ci.yml/badge.svg)](https://github.com/NoRain211/doaxbv-re/actions/workflows/public-ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/NoRain211/ShizzoX?label=beta)](https://github.com/NoRain211/ShizzoX/releases/latest)
+[![CI](https://github.com/NoRain211/ShizzoX/actions/workflows/public-ci.yml/badge.svg)](https://github.com/NoRain211/ShizzoX/actions/workflows/public-ci.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 ![Platform: Windows, macOS & Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)
 
-[Download](https://github.com/NoRain211/doaxbv-re/releases/latest) ·
+[Download](https://github.com/NoRain211/ShizzoX/releases/latest) ·
 [Changelog](CHANGELOG.md) ·
 [Status](docs/public-status.md) ·
 [Controls](docs/recomp-controls.md) ·
-[Report a bug](https://github.com/NoRain211/doaxbv-re/issues)
+[Report a bug](https://github.com/NoRain211/ShizzoX/issues)
 
 <a href="https://discord.gg/dUdgUF4A"><img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord" height="30"></a>
 
@@ -39,20 +37,6 @@ hand-written source one data-structure cluster at a time while the game keeps
 running; so far the startup thread entry and the girls' per-frame joint bend
 and morph blend have been rewritten.
 
-## Screenshots
-
-<p align="center">
-  <img src="https://github.com/NoRain211/doaxbv-re/releases/download/readme-media/doaxbv-match.jpg" alt="Beach volleyball match at dusk" width="100%">
-</p>
-<table>
-  <tr>
-    <td width="50%"><img src="https://github.com/NoRain211/doaxbv-re/releases/download/readme-media/doaxbv-pool.jpg" alt="Hopping Game at the pool"></td>
-    <td width="50%"><img src="https://github.com/NoRain211/doaxbv-re/releases/download/readme-media/doaxbv-beach.jpg" alt="Kasumi on the beach at dusk"></td>
-  </tr>
-</table>
-
-<p align="center"><sub>Captured from the native port at 2560x1440.</sub></p>
-
 ## Status
 
 > [!NOTE]
@@ -60,12 +44,12 @@ and morph blend have been rewritten.
 > the Casino, Hotel and Shops, saving and reloading, and a vacation's end
 > carrying into a new one (that run started from an edited day-14 save; see
 > [status](docs/public-status.md)). Known issues: a second Hopping Game playable before
-> it loads ([#54](https://github.com/NoRain211/doaxbv-re/issues/54)), an
+> it loads ([#54](https://github.com/NoRain211/ShizzoX/issues/54)), an
 > upside-down map flash leaving the pool
-> ([#55](https://github.com/NoRain211/doaxbv-re/issues/55)), possibly missing
-> underwater textures ([#56](https://github.com/NoRain211/doaxbv-re/issues/56))
+> ([#55](https://github.com/NoRain211/ShizzoX/issues/55)), possibly missing
+> underwater textures ([#56](https://github.com/NoRain211/ShizzoX/issues/56))
 > and blinking shore textures with a black flash before a point's celebration
-> ([#159](https://github.com/NoRain211/doaxbv-re/issues/159)).
+> ([#159](https://github.com/NoRain211/ShizzoX/issues/159)).
 
 | Area | State |
 | --- | --- |
@@ -85,14 +69,17 @@ and morph blend have been rewritten.
 | Sun shadows (all platforms); per-pixel lighting and smooth normals (Direct3D 11) | Opt-in in 0.6.0; see [`docs/sun-shadow.md`](docs/sun-shadow.md) |
 | Whole-game high frame rate (`RECOMP_GAME_HZ`, Windows) | Experimental in 0.6.0; slight streaking at 120 Hz |
 | Launcher that builds the game, works with a controller, and `DOAXBV.exe` | Added in 0.6.0; controller checked with a virtual gamepad only |
+| Vulkan renderer on Windows (launcher choice) and fog on macOS and Linux | Added in 0.7.0; Direct3D 11 stays the default on Windows |
+| Linux and Steam Deck setup that installs its own tools, and a launcher note when a newer release is out | Added in 0.8.0 |
+| Windowed and borderless display, FSR, frame-rate choice and a DLSS bridge (Direct3D 11) | Added in 0.8.1; not play-tested |
 | Portraits, pool water, item previews | Restored |
 | Lighting, camera, full rendering fidelity | Incomplete |
 | Every collection item and activity/time variant | Not individually verified |
 | Hand-written game logic | Startup thread entry and the girls' joint bend and morph blend; the rest runs as generated code |
-| Rollback multiplayer | Planned ([#20](https://github.com/NoRain211/doaxbv-re/issues/20)) |
+| Online Exhibition with rollback netcode: rooms, FIND MATCH, replays | Experimental; tested with two runners on one Windows machine. See [`docs/rollback-netcode.md`](docs/rollback-netcode.md) ([#20](https://github.com/NoRain211/ShizzoX/issues/20)) |
 
 Remaining work is tracked in the
-[offline acceptance tracker](https://github.com/NoRain211/doaxbv-re/issues/16).
+[offline acceptance tracker](https://github.com/NoRain211/ShizzoX/issues/16).
 Development results do not guarantee every route works in the packaged beta.
 
 ## Play the beta
@@ -108,7 +95,7 @@ Release ZIPs up to 0.6.0 RC1 instead offer to run Microsoft's C++ Build Tools
 installer, which needs administrator approval and several GB of disk space.
 
 1. Download the ZIP from the
-   [latest release](https://github.com/NoRain211/doaxbv-re/releases/latest) and
+   [latest release](https://github.com/NoRain211/ShizzoX/releases/latest) and
    extract it into a new folder with a short path.
 2. Open `Launcher.cmd` (after setup, `Launcher.exe` opens the same window),
    open **Build**, choose your ISO and press **Build game**. Wait for **Build
@@ -119,13 +106,14 @@ installer, which needs administrator approval and several GB of disk space.
    choices without opening the launcher. Running `RunGame.cmd` directly uses
    the defaults.
 
-On macOS:
-1. Install the prerequisites in [docs/building.md](docs/building.md#macos-build).
-2. Run `./build_game.sh /path/to/game.iso` and wait for setup to complete.
-3. Run `./launcher.sh` to select resolution, volume, and soundtrack options, then press **Play** (or run `./run_game.sh` directly).
-
-On Linux and Steam Deck, follow [docs/building.md](docs/building.md#linux-and-steamos-build);
-the scripts are the same as on macOS.
+On macOS, Linux and Steam Deck:
+1. Install the prerequisites in [docs/building.md](docs/building.md#macos-build)
+   on macOS, or follow [docs/building.md](docs/building.md#linux-and-steamos-build)
+   on Linux and Steam Deck.
+2. Run `./launcher.sh`. It opens on **Build** and finds your ISO; press **Build
+   game** and wait for **Build complete**.
+3. Pick your options, then press **Play**. Afterwards `./run_game.sh` starts the
+   game with those saved choices without opening the launcher.
 
 Setup extracts your ISO and builds a native Release runner locally; the package
 contains tools and source, never a prebuilt runner or game data. When updating,
@@ -147,8 +135,8 @@ for the game.
 The runtime tests build without any game files or submodules:
 
 ```powershell
-git clone https://github.com/NoRain211/doaxbv-re.git
-cd doaxbv-re
+git clone https://github.com/NoRain211/ShizzoX.git
+cd ShizzoX
 cmake -S recomp-runtime -B build/recomp-runtime -G "Visual Studio 17 2022"
 cmake --build build/recomp-runtime --config Release --parallel 2
 ctest --test-dir build/recomp-runtime -C Release --output-on-failure
@@ -176,7 +164,7 @@ establish full game accuracy.
 Read the [contribution guide](CONTRIBUTING.md) first. Translation defects are
 fixed in the lifter and regenerated; generated game C is never patched by hand.
 
-When [reporting a bug](https://github.com/NoRain211/doaxbv-re/issues), include
+When [reporting a bug](https://github.com/NoRain211/ShizzoX/issues), include
 your build version, steps to reproduce, what happened, your hardware and
 controller, and the stop or crash message
 ([how to read logs](recomp-runtime/README.md#reading-stop-and-crash-logs)).

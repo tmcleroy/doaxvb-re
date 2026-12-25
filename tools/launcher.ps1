@@ -80,16 +80,34 @@ $root = Split-Path $PSScriptRoot -Parent
 $settingsPath = Join-Path $root 'private\launcher.json'
 $heights = 480, 720, 1080, 1440, 2160
 $samples = 1, 2, 4, 8
+$renderers = 'd3d11', 'vulkan'
 $volumes = 100, 75, 50, 25, 0
 # What the game does when its title screen is left idle; see docs/title-idle.md.
 $idleValues = 'default', 'no-cutscene', 'cpu-exhibition'
+# Above 60 the game still runs at 60 Hz and extra frames are interpolated (docs/frame-rate.md).
+$frameRateValues = '60', '120', 'auto', 'unlocked'
+$frameRateNames = [string[]]('60 FPS (original)', '120 FPS', 'Match display refresh', 'Unlocked')
 $idleNames = [string[]]('Default', 'No cutscene', 'CPU Exhibition')
 $settings = [pscustomobject]@{
     height = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height; msaa = 1; smaa = $false; volume = 100; shuffle = $false
-    sun_shadows = $false; demo_cut_hold = $false; title_idle = 'default'; unlock_swimsuits = $false; free_camera = $false
+    sun_shadows = $false; demo_cut_hold = $false; title_idle = 'default'; unlock_swimsuits = $false; free_camera = $false; frameRate = '60'
     vrr = $false; fog = $true; textures = $false; textureFolder = (Join-Path $root 'private\textures\replace'); textureDump = $false
-    pixelLighting = $false; smoothNormals = $false; rtgi = $false; rtgiStrength = 1; rtgiHitColor = $true
+    pixelLighting = $false; smoothNormals = $false; rtgi = $false; rtgiStrength = 1; rtgiHitColor = $true; renderer = 'd3d11'
+    # Classic window and game filtering: older settings files keep the original picture.
+    windowMode = 'legacy'; windowHeight = 0; upscale = 'fsr'; sharpness = 50; anisotropy = 0; dlss = 'off'
 }
+# Display page; see docs/display-modes.md. 'legacy' is the original fixed window.
+$windowModeValues = 'borderless', 'windowed', 'legacy'
+$windowModeNames = [string[]]('Borderless fullscreen', 'Windowed (resizable)', 'Classic')
+$windowHeights = 0, 720, 900, 1080, 1440
+$windowHeightNames = [string[]]($windowHeights | ForEach-Object { if ($_ -eq 0) { 'Auto (fit screen)' } else { "$($_)p" } })
+$upscaleValues = 'fsr', 'bilinear'
+$upscaleNames = [string[]]('AMD FSR 1.0', 'Bilinear')
+$anisotropyValues = 0, 2, 4, 8, 16
+$anisotropyNames = [string[]]($anisotropyValues | ForEach-Object { if ($_ -eq 0) { 'Game default' } else { "$($_)x" } })
+# NVIDIA DLSS (docs/dlss.md): needs dlss_bridge.dll beside the runner and an RTX GPU.
+$dlssValues = 'off', 'dlaa', 'quality', 'balanced', 'performance', 'ultra'
+$dlssNames = [string[]]('Off', 'DLAA (native, anti-aliasing only)', 'Quality', 'Balanced', 'Performance', 'Ultra Performance')
 try {
     $saved = Get-Content $settingsPath -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
     # Older settings files omit new options; keep their defaults.
@@ -213,8 +231,8 @@ $card = New-Object Windows.Forms.Panel -Property @{ Left = 374; Top = 138; Width
 $subtitle = New-Object Windows.Forms.Label -Property @{ Left = 0; Top = 0; Width = 448; Height = 22; ForeColor = $soft; BackColor = [Drawing.Color]::Transparent }
 $card.Controls.Add($subtitle)
 
-$sections = 'Main Menu', 'Build', 'Graphics', 'Audio', 'Game', 'Textures', 'Help'
-$subtitles = 'Your next visit to Zack Island', 'Build the game from your ISO', 'Display and image quality', 'Volume and custom soundtrack', 'Swimsuits, demo and camera', 'Replacement packs and dumps', 'Keys while playing'
+$sections = 'Main Menu', 'Build', 'Graphics', 'Display', 'Audio', 'Game', 'Textures', 'Help'
+$subtitles = 'Your next visit to Zack Island', 'Build the game from your ISO', 'Rendering and image quality', 'Window, upscaling and filtering', 'Volume and custom soundtrack', 'Swimsuits, demo and camera', 'Replacement packs and dumps', 'Keys while playing'
 $pages = foreach ($name in $sections) {
     $page = New-Object Windows.Forms.Panel -Property @{ Left = 0; Top = 32; Width = 448; Height = 244; BackColor = (C '#185162'); BackgroundImage = (Crop 374 170 448 244); BackgroundImageLayout = 'None'; Visible = $false }
     $card.Controls.Add($page); $page
@@ -261,6 +279,12 @@ $summaryKeys = New-Note $pages[0] "Display`nRendering`nExtras" 44 80
 $summaryKeys.Width = 110
 $summary = New-Object Windows.Forms.Label -Property @{ Left = 120; Top = 44; Width = 326; Height = 80; ForeColor = $ink; BackColor = [Drawing.Color]::Transparent }
 $pages[0].Controls.AddRange(@($ready, $summary))
+# Shown when GitHub has a newer release than this ZIP's package.json.
+$updateNote = New-Note $pages[0] '' 140 36
+$getUpdate = New-Button 'Open release page' 160
+$getUpdate.Top = 180; $getUpdate.Visible = $false
+$getUpdate.Add_Click({ try { Start-Process $update.url } catch { [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'DOAXBV launcher') | Out-Null } })
+$pages[0].Controls.Add($getUpdate)
 
 # Build: run BuildGame.cmd hidden and tail its output into the log box.
 $iso = New-Object Windows.Forms.TextBox -Property @{ Left = 0; Top = 2; Width = 350; ReadOnly = $true; BorderStyle = 'FixedSingle'; BackColor = $field; ForeColor = $ink }
@@ -329,31 +353,56 @@ $buildNow.Add_Click({
     }
 })
 
-$heightNames = [string[]]($heights | ForEach-Object { if ($_ -eq 480) { '480p (windowed)' } else { "$($_)p" } })
+$heightNames = [string[]]($heights | ForEach-Object { "$($_)p" })
 $nearest = @($heights | Where-Object { $_ -le [int]$settings.height }).Count - 1
-$resolution = Add-Row $pages[2] 'Resolution' 0 (New-Choice $heightNames $nearest)
+$resolution = Add-Row $pages[2] 'Render resolution' 0 (New-Choice $heightNames $nearest)
 $msaaNames = [string[]]($samples | ForEach-Object { if ($_ -eq 1) { 'Off' } else { "$($_)x" } })
-$msaa = Add-Row $pages[2] 'MSAA' 36 (New-Choice $msaaNames ([Array]::IndexOf($samples, [int]$settings.msaa)))
+$msaa = Add-Row $pages[2] 'MSAA' 30 (New-Choice $msaaNames ([Array]::IndexOf($samples, [int]$settings.msaa)))
+# Vulkan draws through SDL GPU like the Linux build; see docs/building.md.
+$renderer = Add-Row $pages[2] 'Renderer' 60 (New-Choice ([string[]]('Direct3D 11', 'Vulkan')) ([Array]::IndexOf($renderers, [string]$settings.renderer)))
 # Display settings on the left, renderer toggles on the right.
-$smaa = New-Toggle $pages[2] 'SMAA edge smoothing' 72 $settings.smaa 0 218
-$vrr = New-Toggle $pages[2] 'VRR display (even 60 Hz pacing)' 100 $settings.vrr 0 218
-$fog = New-Toggle $pages[2] 'Fog' 128 $settings.fog 0 218
+$smaa = New-Toggle $pages[2] 'SMAA edge smoothing' 94 $settings.smaa 0 218
+$vrr = New-Toggle $pages[2] 'VRR display (even 60 Hz pacing)' 120 $settings.vrr 0 218
+$fog = New-Toggle $pages[2] 'Fog' 146 $settings.fog 0 218
 # Off keeps the game's original shadows for lower-powered PCs; see docs/sun-shadow.md.
-$sun = New-Toggle $pages[2] 'Sun shadows' 156 $settings.sun_shadows 0 218
-$pixelLighting = New-Toggle $pages[2] 'Per-pixel lighting' 72 $settings.pixelLighting 228 220
-$smoothNormals = New-Toggle $pages[2] 'Smooth normals' 100 $settings.smoothNormals 228 220
-$rtgi = New-Toggle $pages[2] 'Ray-traced GI (RTGI)' 128 $settings.rtgi 228 220
-$hitColor = New-Toggle $pages[2] 'RTGI hit-point color' 156 $settings.rtgiHitColor 228 220
-$strength = Add-Row $pages[2] 'RTGI strength' 184 (New-Object Windows.Forms.NumericUpDown -Property @{ Minimum = 0; Maximum = 4; DecimalPlaces = 2; Increment = 0.25; BorderStyle = 'FixedSingle'; BackColor = $field; ForeColor = $ink; Value = [Math]::Max([decimal]0, [Math]::Min([decimal]4, [decimal]$settings.rtgiStrength)); Enabled = $rtgi.Checked })
-$hitColor.Enabled = $rtgi.Checked
-$rtgi.Add_CheckedChanged({ $strength.Enabled = $rtgi.Checked; $hitColor.Enabled = $rtgi.Checked })
-New-Note $pages[2] 'RTGI needs DXR and can slow matches. Direct3D 11 is the fallback.' 208 32 | Out-Null
+$sun = New-Toggle $pages[2] 'Sun shadows' 172 $settings.sun_shadows 0 218
+$pixelLighting = New-Toggle $pages[2] 'Per-pixel lighting' 94 $settings.pixelLighting 228 220
+$smoothNormals = New-Toggle $pages[2] 'Smooth normals' 120 $settings.smoothNormals 228 220
+$rtgi = New-Toggle $pages[2] 'Ray-traced GI (RTGI)' 146 $settings.rtgi 228 220
+$hitColor = New-Toggle $pages[2] 'RTGI hit-point color' 172 $settings.rtgiHitColor 228 220
+$strength = Add-Row $pages[2] 'RTGI strength' 198 (New-Object Windows.Forms.NumericUpDown -Property @{ Minimum = 0; Maximum = 4; DecimalPlaces = 2; Increment = 0.25; BorderStyle = 'FixedSingle'; BackColor = $field; ForeColor = $ink; Value = [Math]::Max([decimal]0, [Math]::Min([decimal]4, [decimal]$settings.rtgiStrength)) })
+# Vulkan has resolution, MSAA and fog; the other toggles and texture packs are Direct3D 11 features.
+function Update-Renderer {
+    $d3d11 = $renderer.SelectedIndex -eq 0
+    foreach ($box in $smaa, $vrr, $sun, $pixelLighting, $smoothNormals, $rtgi, $textures, $browse, $textureDump, $frameRate) { $box.Enabled = $d3d11 }
+    $strength.Enabled = $d3d11 -and $rtgi.Checked; $hitColor.Enabled = $strength.Enabled
+    foreach ($box in $windowMode, $anisotropy, $dlss) { $box.Enabled = $d3d11 }
+    Update-DisplayControls
+}
+New-Note $pages[2] 'RTGI needs DXR and can slow matches.' 224 20 | Out-Null
+
+# Display: the window and how the rendered frame is scaled into it.
+$windowMode = Add-Row $pages[3] 'Display mode' 0 (New-Choice $windowModeNames ([Array]::IndexOf($windowModeValues, [string]$settings.windowMode)))
+$windowSize = Add-Row $pages[3] 'Window size' 32 (New-Choice $windowHeightNames ([Array]::IndexOf($windowHeights, [int]$settings.windowHeight)))
+$upscale = Add-Row $pages[3] 'Upscaling' 64 (New-Choice $upscaleNames ([Array]::IndexOf($upscaleValues, [string]$settings.upscale)))
+$sharpness = Add-Row $pages[3] 'FSR sharpness (%)' 96 (New-Object Windows.Forms.NumericUpDown -Property @{ Minimum = 0; Maximum = 100; Increment = 10; BorderStyle = 'FixedSingle'; BackColor = $field; ForeColor = $ink; Value = [Math]::Max([decimal]0, [Math]::Min([decimal]100, [decimal]$settings.sharpness)) })
+$anisotropy = Add-Row $pages[3] 'Anisotropic filtering' 128 (New-Choice $anisotropyNames ([Array]::IndexOf($anisotropyValues, [int]$settings.anisotropy)))
+$dlss = Add-Row $pages[3] 'NVIDIA DLSS' 160 (New-Choice $dlssNames ([Array]::IndexOf($dlssValues, [string]$settings.dlss)))
+New-Note $pages[3] "DLSS replaces MSAA and RTGI.`nAlt+Enter switches between the window and fullscreen." 196 40 | Out-Null
+function Update-DisplayControls {
+    $scaled = $windowMode.Enabled -and $windowMode.SelectedIndex -ne 2
+    $windowSize.Enabled = $scaled; $upscale.Enabled = $scaled
+    $sharpness.Enabled = $scaled -and $upscale.SelectedIndex -eq 0
+}
+$windowMode.Add_SelectedIndexChanged({ Update-DisplayControls })
+$upscale.Add_SelectedIndexChanged({ Update-DisplayControls })
+Update-DisplayControls
 
 # PowerShell 7 loads JSON numbers as Int64, so cast before finding their index.
 $savedVolume = [Array]::IndexOf($volumes, [int]$settings.volume)
 $volumeNames = [string[]]($volumes | ForEach-Object { if ($_ -eq 0) { 'Mute' } else { "$_%" } })
-$volume = Add-Row $pages[3] 'Volume' 0 (New-Choice $volumeNames $savedVolume)
-$shuffle = New-Toggle $pages[3] 'Shuffle music' 40 $settings.shuffle
+$volume = Add-Row $pages[4] 'Volume' 0 (New-Choice $volumeNames $savedVolume)
+$shuffle = New-Toggle $pages[4] 'Shuffle music' 40 $settings.shuffle
 $music = New-Button 'Open music folder' 160
 $music.Top = 76
 $music.Add_Click({
@@ -366,15 +415,17 @@ $music.Add_Click({
         [Windows.Forms.MessageBox]::Show($_.Exception.Message, 'DOAXBV launcher') | Out-Null
     }
 })
-$pages[3].Controls.Add($music)
-New-Note $pages[3] 'Songs in this folder play at the Radio Station.' 114 40 | Out-Null
+$pages[4].Controls.Add($music)
+New-Note $pages[4] 'Songs in this folder play at the Radio Station.' 114 40 | Out-Null
 
-$unlock = New-Toggle $pages[4] 'Unlock swimsuits' 0 $settings.unlock_swimsuits
-$demoCut = New-Toggle $pages[4] 'Shorter demo cuts' 28 $settings.demo_cut_hold
-$freeCamera = New-Toggle $pages[4] 'Free camera (F1)' 56 $settings.free_camera
-$idle = Add-Row $pages[4] 'Title screen idle' 92 (New-Choice $idleNames ([Array]::IndexOf($idleValues, [string]$settings.title_idle)))
+$unlock = New-Toggle $pages[5] 'Unlock swimsuits' 0 $settings.unlock_swimsuits
+$demoCut = New-Toggle $pages[5] 'Shorter demo cuts' 28 $settings.demo_cut_hold
+$freeCamera = New-Toggle $pages[5] 'Free camera (F1)' 56 $settings.free_camera
+$idle = Add-Row $pages[5] 'Title screen idle' 92 (New-Choice $idleNames ([Array]::IndexOf($idleValues, [string]$settings.title_idle)))
+$frameRate = Add-Row $pages[5] 'Frame rate' 124 (New-Choice $frameRateNames ([Array]::IndexOf($frameRateValues, [string]$settings.frameRate)))
+New-Note $pages[5] "Gameplay stays at 60 Hz. Unlocked tears;`n120 on a faster screen needs VRR (Graphics)." 156 34 | Out-Null
 
-$textures = New-Toggle $pages[5] 'Use texture pack' 0 $settings.textures
+$textures = New-Toggle $pages[6] 'Use texture pack' 0 $settings.textures
 $textureFolder = New-Object Windows.Forms.TextBox -Property @{ Left = 0; Top = 32; Width = 350; ReadOnly = $true; BorderStyle = 'FixedSingle'; BackColor = $field; ForeColor = $ink; Text = [string]$settings.textureFolder }
 $browse = New-Button 'Folder...' 88
 $browse.Left = 358; $browse.Top = 30
@@ -385,22 +436,27 @@ $browse.Add_Click({
     if ($dialog.ShowDialog($form) -eq 'OK') { $textureFolder.Text = $dialog.SelectedPath }
     $dialog.Dispose()
 })
-$pages[5].Controls.AddRange(@($textureFolder, $browse))
-$textureDump = New-Toggle $pages[5] 'Dump original textures' 68 $settings.textureDump
-New-Note $pages[5] 'F12 dumps the textures in view. Ctrl+F12 reloads the pack.' 100 40 | Out-Null
+$pages[6].Controls.AddRange(@($textureFolder, $browse))
+$textureDump = New-Toggle $pages[6] 'Dump original textures' 68 $settings.textureDump
+# Every control Update-Renderer touches exists from here on.
+Update-Renderer
+$rtgi.Add_CheckedChanged({ Update-Renderer })
+$renderer.Add_SelectedIndexChanged({ Update-Renderer })
+New-Note $pages[6] 'F12 dumps the textures in view. Ctrl+F12 reloads the pack.' 100 40 | Out-Null
 
-New-Note $pages[6] "Free camera`n    F1    Fly the camera`n`nTextures`n    F12    Dump textures in view`n    Ctrl+F12    Reload texture pack`n`nRTGI`n    F5 / F6    Strength down / up`n    F7    Split comparison`n    F8    Toggle GI`n    F9    Pause or resume`n    F10    Step one frame" 0 244 | Out-Null
+New-Note $pages[7] "Display`n    Alt+Enter    Window / fullscreen`n`nFree camera`n    F1    Fly the camera`n`nTextures`n    F12    Dump textures in view`n    Ctrl+F12    Reload texture pack`n`nRTGI`n    F5 / F6    Strength down / up`n    F7    Split comparison`n    F8    Toggle GI`n    F9    Pause or resume`n    F10    Step one frame" 0 244 | Out-Null
 
 function Update-Summary {
-    $display = "$($resolution.SelectedItem)$dot" + $(if ($msaa.SelectedIndex) { "$($msaa.SelectedItem) MSAA" } else { 'No MSAA' }) + $(if ($smaa.Checked) { "$($dot)SMAA" })
-    $render = 'Direct3D 11' + $(if ($rtgi.Checked) { ' / DXR' }) + $dot + $(if ($fog.Checked) { 'Fog on' } else { 'Fog off' }) + $(if ($vrr.Checked) { "$($dot)VRR" })
-    $extras = @($(if ($sun.Checked) { 'Sun shadows' }), $(if ($unlock.Checked) { 'Swimsuits' }), $(if ($freeCamera.Checked) { 'Free camera' }), $(if ($textures.Checked) { 'Texture pack' }), $(if ($pixelLighting.Checked) { 'Per-pixel' }), $(if ($rtgi.Checked) { 'RTGI' })) | Where-Object { $_ }
+    $antiAliasing = if ($dlss.Enabled -and $dlss.SelectedIndex) { "DLSS $(($dlssNames[$dlss.SelectedIndex] -split ' ')[0])" } else { $(if ($msaa.SelectedIndex) { "$($msaa.SelectedItem) MSAA" } else { 'No MSAA' }) + $(if ($smaa.Enabled -and $smaa.Checked) { "$($dot)SMAA" }) }
+    $display = $(if ($windowMode.Enabled) { "$($windowMode.SelectedItem)$dot" }) + "$($resolution.SelectedItem)" + $(if ($upscale.Enabled -and $upscale.SelectedIndex -eq 0) { ' FSR' }) + $dot + $antiAliasing
+    $render = $(if ($renderer.SelectedIndex) { 'Vulkan' } else { 'Direct3D 11' + $(if ($rtgi.Checked) { ' / DXR' }) }) + $dot + $(if ($fog.Checked) { 'Fog on' } else { 'Fog off' }) + $(if ($vrr.Enabled -and $vrr.Checked) { "$($dot)VRR" })
+    $extras = @($(if ($sun.Enabled -and $sun.Checked) { 'Sun shadows' }), $(if ($unlock.Checked) { 'Swimsuits' }), $(if ($freeCamera.Checked) { 'Free camera' }), $(if ($textures.Enabled -and $textures.Checked) { 'Texture pack' }), $(if ($pixelLighting.Enabled -and $pixelLighting.Checked) { 'Per-pixel' }), $(if ($rtgi.Enabled -and $rtgi.Checked) { 'RTGI' }), $(if ($frameRate.Enabled -and $frameRate.SelectedIndex) { @('', '120 FPS', 'Display Hz', 'Unlocked FPS')[$frameRate.SelectedIndex] })) | Where-Object { $_ }
     $summary.Text = "$display`n$render`n" + $(if ($extras) { $extras -join $dot } else { 'None' })
 }
 
 $state = @{ section = 0 }
 $menu = for ($i = 0; $i -lt $sections.Count; $i++) {
-    $item = New-Object Windows.Forms.Label -Property @{ Left = 24; Top = 214 + $i * 44; Width = 270; Height = 42; BackColor = [Drawing.Color]::Transparent; Cursor = 'Hand'; Tag = $i; AccessibleName = $sections[$i]; AccessibleRole = 'MenuItem' }
+    $item = New-Object Windows.Forms.Label -Property @{ Left = 24; Top = 168 + $i * 44; Width = 270; Height = 42; BackColor = [Drawing.Color]::Transparent; Cursor = 'Hand'; Tag = $i; AccessibleName = $sections[$i]; AccessibleRole = 'MenuItem' }
     $item.Add_Paint({
         param($s, $e)
         if ($state.section -eq $s.Tag) {
@@ -502,6 +558,44 @@ if ($padReady) {
 }
 # Without a build, -PlaySaved opens the window on the Build page instead.
 if ($PlaySaved -and -not (Test-Built)) { Select-Section 1 }
+# Update check: release ZIPs carry package.json, so a source checkout never asks.
+# GitHub redirects releases/latest to releases/tag/vX.Y.Z; the final URL names the version.
+# The version a redirect to github.com/NoRain211/<repo>/releases/tag/vX.Y.Z names, when newer
+# than $current; a pre-release suffix such as 0.8.0-rc1 counts as 0.8.0, as in launcher_sdl.cpp.
+function Get-NewerRelease($url, $current) {
+    if ("$current" -notmatch '^\d+\.\d+\.\d+') { return }
+    $installed = [version]$Matches[0]
+    if ($url -match '^https://github\.com/NoRain211/[^/]+/releases/tag/v(\d+\.\d+\.\d+)$' -and [version]$Matches[1] -gt $installed) { $Matches[1] }
+}
+$update = @{ url = $null }
+$packagePath = Join-Path $root 'package.json'
+if (-not ($PlaySaved -and (Test-Built)) -and (Test-Path $packagePath)) {
+    try {
+        $current = (Get-Content $packagePath -Raw -Encoding UTF8 | ConvertFrom-Json).version
+        Add-Type -AssemblyName System.Net.Http
+        [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 'Tls12'
+        $client = New-Object Net.Http.HttpClient
+        $client.Timeout = [TimeSpan]::FromSeconds(10)
+        $request = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Head), 'https://github.com/NoRain211/doaxbv-re/releases/latest'
+        $update.task = $client.SendAsync($request)
+        $updateTimer = New-Object Windows.Forms.Timer -Property @{ Interval = 500 }
+        $updateTimer.Add_Tick({
+            if (-not $update.task.IsCompleted) { return }
+            $updateTimer.Stop()
+            # Offline or a GitHub failure: say nothing.
+            if ($update.task.Status -ne 'RanToCompletion' -or -not $update.task.Result.IsSuccessStatusCode) { return }
+            $latest = Get-NewerRelease $update.task.Result.RequestMessage.RequestUri.AbsoluteUri $current
+            if ($latest) {
+                # Built here, so the button only ever opens this GitHub page.
+                $update.url = "https://github.com/NoRain211/doaxbv-re/releases/tag/v$latest"
+                $updateNote.Text = "Version $latest is out. Extract it into a new folder and build again."
+                $updateNote.ForeColor = C '#ffd27a'
+                $getUpdate.Visible = $true
+            }
+        })
+        $updateTimer.Start()
+    } catch {}
+}
 if (-not ($PlaySaved -and (Test-Built)) -and $form.ShowDialog() -ne 'OK') { exit }
 
 $height = $heights[$resolution.SelectedIndex]
@@ -509,15 +603,28 @@ $count = $samples[$msaa.SelectedIndex]
 $percent = $volumes[$volume.SelectedIndex]
 [pscustomobject]@{
     height = $height; msaa = $count; smaa = $smaa.Checked; volume = $percent; shuffle = $shuffle.Checked
-    sun_shadows = $sun.Checked; demo_cut_hold = $demoCut.Checked; title_idle = $idleValues[$idle.SelectedIndex]; unlock_swimsuits = $unlock.Checked; free_camera = $freeCamera.Checked
+    sun_shadows = $sun.Checked; demo_cut_hold = $demoCut.Checked; title_idle = $idleValues[$idle.SelectedIndex]; unlock_swimsuits = $unlock.Checked; free_camera = $freeCamera.Checked; frameRate = $frameRateValues[$frameRate.SelectedIndex]
     vrr = $vrr.Checked; fog = $fog.Checked; textures = $textures.Checked; textureFolder = $textureFolder.Text; textureDump = $textureDump.Checked
     pixelLighting = $pixelLighting.Checked; smoothNormals = $smoothNormals.Checked; rtgi = $rtgi.Checked; rtgiStrength = $strength.Value; rtgiHitColor = $hitColor.Checked
+    renderer = $renderers[$renderer.SelectedIndex]
+    windowMode = $windowModeValues[$windowMode.SelectedIndex]; windowHeight = $windowHeights[$windowSize.SelectedIndex]
+    upscale = $upscaleValues[$upscale.SelectedIndex]; sharpness = $sharpness.Value; anisotropy = $anisotropyValues[$anisotropy.SelectedIndex]
+    dlss = $dlssValues[$dlss.SelectedIndex]
 } | ConvertTo-Json | Set-Content $settingsPath -Encoding UTF8
+$env:RECOMP_D3D_WINDOW_MODE = $windowModeValues[$windowMode.SelectedIndex]
+$env:RECOMP_D3D_WINDOW_HEIGHT = "$($windowHeights[$windowSize.SelectedIndex])"
+# Classic with VRR also scales its output; keep that scale bilinear as before.
+$env:RECOMP_D3D_UPSCALE = if ($upscale.Enabled) { $upscaleValues[$upscale.SelectedIndex] } else { 'bilinear' }
+$env:RECOMP_D3D_SHARPNESS = ($sharpness.Value / 100).ToString([Globalization.CultureInfo]::InvariantCulture)
+$env:RECOMP_D3D_ANISOTROPY = "$($anisotropyValues[$anisotropy.SelectedIndex])"
+$env:RECOMP_D3D_DLSS = if ($dlss.SelectedIndex) { $dlssValues[$dlss.SelectedIndex] } else { $null }
+$env:RECOMP_SPLIT_RATE = if ($frameRate.Enabled -and $frameRate.SelectedIndex) { $frameRateValues[$frameRate.SelectedIndex] } else { $null }
 # The runner parses the scale with atof, so always write a '.' decimal point.
 $env:RECOMP_D3D_SCALE = ($height / 480).ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:RECOMP_D3D_MSAA = "$count"
 $env:RECOMP_D3D_SMAA = if ($smaa.Checked) { '1' } else { '0' }
-$env:RECOMP_D3D_SUN_SHADOW = if ($sun.Checked) { '1' } else { '0' }
+# Sun shadows draw extra casters for the Direct3D 11 sun map, which Vulkan lacks.
+$env:RECOMP_D3D_SUN_SHADOW = if ($sun.Enabled -and $sun.Checked) { '1' } else { '0' }
 $env:RECOMP_AUDIO_GAIN = ($percent / 100).ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:RECOMP_MUSIC_SHUFFLE = if ($shuffle.Checked) { '1' } else { '0' }
 $env:RECOMP_TITLE_IDLE = $idleValues[$idle.SelectedIndex]
@@ -528,12 +635,15 @@ $env:RECOMP_DEMO_CUT_HOLD = if ($demoCut.Checked) { '12' } else { $null }
 $env:RECOMP_FREE_CAMERA = if ($freeCamera.Checked) { '1' } else { $null }
 $env:RECOMP_D3D_VRR = if ($vrr.Checked) { '1' } else { '0' }
 $env:RECOMP_D3D_FOG = if ($fog.Checked) { '1' } else { '0' }
-$env:RECOMP_TEXTURES = if ($textures.Checked) { $textureFolder.Text } else { $null }
-$env:RECOMP_TEXTURE_DUMP = if ($textureDump.Checked) { '1' } else { '0' }
+# Texture packs and dumps are Direct3D 11 only; set, they also take F12 from the game.
+$env:RECOMP_TEXTURES = if ($textures.Enabled -and $textures.Checked) { $textureFolder.Text } else { $null }
+$env:RECOMP_TEXTURE_DUMP = if ($textureDump.Enabled -and $textureDump.Checked) { '1' } else { '0' }
 $env:RECOMP_TEXTURE_DUMP_DIR = Join-Path $root 'private\textures'
 $env:RECOMP_D3D_PIXEL_LIGHTING = if ($pixelLighting.Checked) { '1' } else { '0' }
 $env:RECOMP_D3D_SMOOTH_NORMALS = if ($smoothNormals.Checked) { '1' } else { '0' }
 $env:RECOMP_D3D_RTGI = if ($rtgi.Checked) { '1' } else { '0' }
 $env:RECOMP_D3D_RTGI_STRENGTH = $strength.Value.ToString([Globalization.CultureInfo]::InvariantCulture)
 $env:RECOMP_D3D_RTGI_HITCOLOR = if ($hitColor.Checked) { '1' } else { '0' }
+# tools/run_game.py starts the build's Vulkan runner for 'vulkan'.
+$env:RECOMP_RENDERER = $renderers[$renderer.SelectedIndex]
 Start-Process -FilePath (Join-Path $root 'RunGame.cmd') -WorkingDirectory $root

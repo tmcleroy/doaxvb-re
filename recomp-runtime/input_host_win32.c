@@ -227,6 +227,11 @@ static void read_pad(SDL_Gamepad *host, RecompInputGamepad *gamepad)
     gamepad->thumb_ry = up_axis(host, SDL_GAMEPAD_AXIS_RIGHTY);
 }
 
+bool recomp_input_host_pad_connected(uint32_t port)
+{
+    return port < RECOMP_INPUT_PORT_COUNT && pads[port] != NULL;
+}
+
 bool recomp_input_host_sample(uint32_t port, RecompInputGamepad *gamepad)
 {
     if (gamepad == NULL || port >= RECOMP_INPUT_PORT_COUNT) {
@@ -305,6 +310,7 @@ bool recomp_input_host_key(RecompInputHostKey key)
     case RECOMP_INPUT_HOST_KEY_CONTROL:
         return focused() && (pressed(KEY(VK_LCONTROL, SDL_SCANCODE_LCTRL)) ||
             pressed(KEY(VK_RCONTROL, SDL_SCANCODE_RCTRL)));
+    case RECOMP_INPUT_HOST_KEY_BACKSPACE: return focused() && pressed(KEY(VK_BACK, SDL_SCANCODE_BACKSPACE));
     case RECOMP_INPUT_HOST_KEY_COUNT: break;
     }
     return false;

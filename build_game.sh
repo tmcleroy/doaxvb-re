@@ -1,21 +1,34 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
+# Build the game from an ISO: ./build_game.sh /path/to/game.iso. launcher.sh's
+# Build page runs this too.
 set -euo pipefail
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV="${SCRIPT_DIR}/private/venv"
-PYTHON="${VENV}/bin/python3"
-# Homebrew and Ubuntu Pythons refuse pip install, so setup keeps Capstone in its own venv.
-# -I keeps the caller's folder and PYTHON* variables out of these checks.
-if ! "${PYTHON}" -I -c "import capstone, importlib.metadata as m, sys; sys.exit(m.version('capstone') != '5.0.9')" 2>/dev/null; then
-    echo "Installing Capstone 5.0.9 into private/venv..."
-    if ! "${PYTHON}" -I -m pip --version >/dev/null 2>&1; then
-        python3 -m venv --clear "${VENV}"
+DOAXBV_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "$(uname -s)" == Linux ]]; then
+    # SteamOS has no compiler, so its script builds in a container.
+    if grep -qx 'ID=steamos' /etc/os-release 2>/dev/null; then
+        exec "${DOAXBV_ROOT}/build_steamdeck.sh" "$@"
     fi
-    "${PYTHON}" -I -m pip install --disable-pip-version-check --force-reinstall --require-hashes \
-        -r "${SCRIPT_DIR}/tools/capstone-requirements.txt"
+    # The tools build_game.py and tools/build_prerequisites.py find_toolchain need.
+    missing=()
+    for tool in git cmake; do
+        command -v "${tool}" >/dev/null || missing+=("${tool}")
+    done
+    { command -v c++ || command -v clang++ || command -v g++; } >/dev/null || missing+=("a C++ compiler")
+    python3 -c "import ensurepip, venv" 2>/dev/null || missing+=("Python's venv")
+    if (( ${#missing[@]} )); then
+        echo "Missing build tools: ${missing[*]}." >&2
+        if [[ ! -t 0 ]]; then
+            echo "Run ./install_deps.sh in a terminal, then build again." >&2
+            exit 1
+        fi
+        echo "Installing them with ./install_deps.sh..." >&2
+        "${DOAXBV_ROOT}/install_deps.sh"
+    fi
 fi
+source "${DOAXBV_ROOT}/tools/setup_env.sh"
 if [ "$#" -gt 0 ] && [[ "$1" != -* ]]; then
-    exec "${PYTHON}" "${SCRIPT_DIR}/tools/build_game.py" --iso "$@"
+    exec "${PYTHON}" "${DOAXBV_ROOT}/tools/build_game.py" --iso "$@"
 else
-    exec "${PYTHON}" "${SCRIPT_DIR}/tools/build_game.py" "$@"
+    exec "${PYTHON}" "${DOAXBV_ROOT}/tools/build_game.py" "$@"
 fi

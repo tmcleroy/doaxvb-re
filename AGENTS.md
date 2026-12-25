@@ -137,7 +137,6 @@ into this repository.
   changes, update root `.recomp.json` in the same change. Keep its claims
   consistent with `docs/public-status.md` and `docs/building.md`, and validate
   it against the schema named in its `$schema` field.
-- The `readme-media` release hosts the README images. Keep it.
 
 ## Agent skills
 
