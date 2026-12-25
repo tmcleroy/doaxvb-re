@@ -13,8 +13,7 @@
   opens a list while flying: depth of field that focuses on the girl nearest
   the middle of the picture (or the centre, or a set distance) with a real
   f-number, field of view, roll, colour filters, vignette, film grain and
-  letterbox bars. The effects show on the window and in screenshots, on
-  macOS and Linux so far. The list can also orbit round the girl in focus
+  letterbox bars. The effects show on the window and in screenshots. The list can also orbit round the girl in focus
   (by hand or as a turntable), track a girl (aim at her, or follow her),
   hide the ball or the other girls, and take
   screenshots at up to four times the frame's size, drawn at that size in

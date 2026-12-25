@@ -641,7 +641,8 @@ with the scene; H hides it.
 
 The D3D11 presenter draws the same effects (`d3d_presenter_d3d11_camera.h`),
 from the same shader source made HLSL (`camera_effects_shader.h`). With
-`RECOMP_FREE_CAMERA` set (and the debug g-buffer off), every draw shader also
+`RECOMP_FREE_CAMERA` set (and the debug g-buffer and motion vectors, which
+DLSS turns on, both off: they use that target), every draw shader also
 writes a second target as the SDL GPU presenter's do
 (`cameraDepthShaderSource`): the view depth (clip w, through `TEXCOORD9`), 1
 where a character draws (`camera_flags.x`, set from the draw's character
@@ -663,7 +664,7 @@ times larger, single sampled, for one frame; buffer copies follow the size
 when next made, main-sized custom depths are dropped, and the picture the
 window would show is saved from the GPU (`savePicture`, or `saveLayers` for
 a transparent one), not shown, since the swap chain keeps its own size. With
-VRR's output, SMAA, the g-buffer, RTGI or gamma on, which keep main-sized
+VRR's output, SMAA, the g-buffer, RTGI, motion vectors or gamma on, which keep main-sized
 targets of their own or change what is shown, the frame is saved at its own
 size. This was written and compiled (llvm-mingw) without a Windows
 machine to run it on, and its shaders were checked only with glslang's HLSL
