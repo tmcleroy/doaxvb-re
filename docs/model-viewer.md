@@ -107,6 +107,17 @@ it is built (`0x000B01E0`), and at once when hiding starts, since a frozen
 scene builds no skeletons. The camera is placed 2.5 units in front of her
 hips, along the third axis of her hip bone, which points the way she faces.
 
+The match under the viewer never ends a point. It runs one state at a time
+from the table at `0x317640`, three handlers a state (enter, update, leave),
+with the next state in `0x5D89C0`: 1 is the opening, 2 the serve, 3 the rally
+and 4 the end of a point. The rally's update, `0x0009A450`, waits for a team
+to win the point (`0x4D9500`, a byte a team), adds it to the score at
+`0x4D94FE` and asks for state 4. That goes on to the next serve, which moves
+her to another place on the court, or, once a team has won, to the results
+(7), which clear every player's taking-part byte (`0x4D6FF5 + n * 0xBC`): she
+vanished while the rest of the scene went on. While the viewer is up it clears
+both `0x4D9500` bytes before each rally update.
+
 When the free camera is put away the viewer quits the match the way the
 results menu's Quit does (`0x5D8978` = 3, then `0x4D6FC8` = 1). Quit leads to
 the title, which the viewer moves on to the main menu the way START would,
@@ -142,6 +153,11 @@ Moving the cursor across the girls before picking leaves all nine in the
 row; an earlier build read `+0`, the cursor, as the pick and confirmed picks
 as soon as the cursor moved. After unfreezing, the match ran on with no
 score or portraits on screen.
+
+With the CPU playing Player 1 and the score set to 5-5 to reach the end soon,
+a scripted Mac run without this ended the match at 7-5 and she vanished; with
+it the rally went on, the score stayed 5-5 and she was in all 24 pictures
+taken over 110 seconds.
 
 Not yet verified: a play test, every court,
 Windows and Linux builds, and the Japanese language setting.

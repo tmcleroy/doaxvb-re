@@ -114,6 +114,9 @@ enum {
     RESULTS_CHOICE = 0x005D8978u,
     RESULTS_QUIT = 3,
     MATCH_OVER = 0x004D6FC8u,
+    /* The rally's update, and whether each team has won the point. */
+    RALLY_UPDATE = 0x0009A450u,
+    POINT_WON = 0x004D9500u,
     SETTLE_FRAMES = 240,
     MENU_SCREEN = 0x009D9D80u,
     SCREEN_EXHIBITION_SETUP = 2,
@@ -148,6 +151,7 @@ static const char QUIT_LABEL[] = "QUIT";
 
 void sub_000F3B30(void);
 void sub_000F3E40(void);
+void sub_0009A450(void);
 
 static int enabled = -1;
 static uint32_t label, quit_label;
@@ -560,9 +564,26 @@ static void choose_time(RecompInputGamepad *gamepad)
     apply_time();
 }
 
+/* The match runs one state at a time from the table at 0x317640, three
+   handlers a state: the opening is state 1, the serve 2 and the rally 3. The
+   rally's update waits for a team to win the point, adds it to the score and
+   asks for state 4. That goes on to the next serve, which moves her to
+   another place on the court, or, once a team has won, to the results (7),
+   which take every player out of the scene. While the viewer is up no point
+   is won, so the rally goes on and she stays. */
+static void rally_update(void)
+{
+    if (session == VIEWER_VIEWING) {
+        *recomp_memory(POINT_WON, 1u) = 0u;
+        *recomp_memory(POINT_WON + 1u, 1u) = 0u;
+    }
+    sub_0009A450();
+}
+
 RecompFunction recomp_viewer_menu_lookup_manual(uint32_t guest_address)
 {
     switch (guest_address) {
+    case RALLY_UPDATE: return rally_update;
     case MAIN_MENU_SETUP: return main_menu_setup;
     case MAIN_MENU_UPDATE: return main_menu_update;
     default: return NULL;
