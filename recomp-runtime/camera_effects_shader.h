@@ -244,9 +244,9 @@ inline EffectsUniforms effectsUniforms(const RecompCameraEffects &settings, cons
     const float focus = settings.focus;
     EffectsUniforms u{};
     u.size[0] = width; u.size[1] = height; u.size[2] = 1.0f / width; u.size[3] = 1.0f / height;
-    const float largest = std::max(4.0f, height * 0.016f);
+    const float largest = (std::max)(4.0f, height * 0.016f);
     // A big screenshot's frame is n times larger: n^2 times the taps keep its blur as smooth.
-    u.taps[0] = std::min(96.0f * frame.bigger * frame.bigger, 1536.0f);
+    u.taps[0] = (std::min)(96.0f * frame.bigger * frame.bigger, 1536.0f);
     u.taps[1] = settings.transparent ? 1.0f : 0.0f;
     u.dof[0] = settings.depth_of_field && frame.depth_drawn ? 1.0f : 0.0f;
     // Ambient occlusion reaches a quarter unit: that many pixels at 1 unit.
@@ -303,7 +303,7 @@ inline void observeDraw(const RecompD3dPresenterDrawCommand &draw, bool &sun_see
     }
     if (!draw.character || draw.blend_weight_count > 3 || !draw.index_count || !draw.has_transform ||
         draw.vertex_stride < (3u + draw.blend_weight_count) * sizeof(float)) return;
-    const uint32_t samples = std::min(draw.index_count, 24u);
+    const uint32_t samples = (std::min)(draw.index_count, 24u);
     const auto *indices = static_cast<const uint16_t *>(draw.index_bytes);
     float clip[4] = {};
     for (uint32_t k = 0; k < samples; ++k) {
